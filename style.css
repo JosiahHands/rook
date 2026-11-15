@@ -1,0 +1,157 @@
+/* Yellow legal pad look, like example.pdf */
+:root {
+  --paper: #fbec78;
+  --line: #8fb3d9;
+  --margin: #e58c8c;
+  --ink: #1d2340;
+  --faded: rgba(29, 35, 64, 0.35);
+  --mark-bg: rgba(255, 255, 255, 0.4);
+  --bad: #c0281e;
+  --row: 2.6rem;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: #d9d3bd;
+  color: var(--ink);
+  font-family: "Caveat", "Bradley Hand", "Comic Sans MS", cursive;
+  font-size: 1.6rem;
+}
+
+.pad {
+  max-width: 1000px;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 1rem 1rem 3rem 3.25rem;
+  background-color: var(--paper);
+  /* red margin line */
+  background-image: linear-gradient(to right,
+    transparent 2.25rem, var(--margin) 2.25rem,
+    var(--margin) calc(2.25rem + 2px), transparent calc(2.25rem + 2px));
+  box-shadow: 0 0 24px rgba(0, 0, 0, 0.25);
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+h1 { margin: 0; font-size: 2.6rem; }
+
+button {
+  font: inherit;
+  color: var(--ink);
+  background: transparent;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  padding: 0 0.8rem;
+  cursor: pointer;
+}
+button:disabled { opacity: 0.35; cursor: default; }
+
+/* line drawn under the winning hand */
+tr.game-over td {
+  height: auto;
+  padding: 0.2rem 0 0.4rem;
+  font-size: 2rem;
+  font-weight: 700;
+  border-top: 3px solid var(--ink);
+  border-bottom: 3px solid var(--ink);
+}
+
+/* bid outside 100-200 or 400 */
+input.bad { color: var(--bad); text-decoration: line-through; }
+
+.table-wrap { overflow-x: auto; }
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 640px;
+}
+
+th, td {
+  height: var(--row);
+  padding: 0;
+  text-align: center;
+  font-weight: 500;
+  border-bottom: 1px solid var(--line);
+}
+
+/* hand-drawn column lines between players */
+.player-col { border-left: 2px solid var(--ink); }
+.opp-col { border-left: 2px solid var(--ink); border-right: 2px solid var(--ink); }
+
+.bid-col { width: 4.5rem; }
+.opp-col { width: 5rem; }
+.num-col { width: 2.5rem; }
+.del-col { width: 2rem; }
+
+input {
+  width: 100%;
+  height: var(--row);
+  font: inherit;
+  color: var(--ink);
+  text-align: center;
+  background: transparent;
+  border: none;
+}
+input:focus { outline: 2px solid var(--ink); outline-offset: -2px; }
+input.name { font-weight: 700; }
+input::placeholder { color: var(--faded); }
+
+/* player score cell: click to mark */
+.cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3em;
+  width: 100%;
+  height: var(--row);
+  border: none;
+  border-radius: 0;
+  padding: 0;
+}
+.cell:hover { background: var(--mark-bg); }
+.team { background: var(--mark-bg); }
+
+.mark { font-size: 1.3rem; white-space: nowrap; }
+
+/* negative scores are circled */
+.neg {
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  padding: 0 0.35em;
+  line-height: 1.3;
+}
+
+.delete {
+  border: none;
+  opacity: 0.4;
+}
+.delete:hover { opacity: 1; }
+
+tr.pending .num { color: var(--faded); }
+
+tfoot th, tfoot td {
+  font-weight: 700;
+  border-top: 3px double var(--ink);
+}
+
+#add-hand { margin-top: 0.75rem; }
+
+.help {
+  margin-top: 1.5rem;
+  font-size: 1.3rem;
+  line-height: 1.3;
+}
+
+@media (max-width: 600px) {
+  .pad { padding-left: 2.5rem; }
+  .pad { background-image: linear-gradient(to right,
+    transparent 1.75rem, var(--margin) 1.75rem,
+    var(--margin) calc(1.75rem + 2px), transparent calc(1.75rem + 2px)); }
+}

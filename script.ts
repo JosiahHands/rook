@@ -1,0 +1,331 @@
+// Rook score tracker: 5 players, first to 500 wins.
+// One sheet holds many games: after a win, the next hand starts a fresh game.
+
+const PLAYER_COUNT = 5;
+const WIN_SCORE = 500;
+const HAND_POINTS = 200; // total points in every hand
+const SHOOT_BID = 400;   // this bid must take every trick
+const STORAGE_KEY = "rook-game";
+
+type Hand = {
+  bid: string;     // text typed in the Bid cell
+  opp: string;     // text typed in the Opp cell: a number, or "--" for no tricks
+  bidder: number;  // player index, -1 = none
+  partner: number; // player index, -1 = none, same as bidder = going alone
+};
+
+type Game = { names: string[]; hands: Hand[] };
+
+type HandResult = { deltas: number[]; made: boolean };
+
+type GameResult = {
+  results: (HandResult | null)[]; // per hand: null = not filled in yet
+  totals: number[][];             // per hand: running totals in that hand's game
+  handNumbers: number[];          // per hand: # within its game (1, 2, 3...)
+  winners: number[];              // per hand: player who won on it, -1 = none
+  current: number[];              // totals of the game still going
+};
+
+// ---------- Scoring (no page code) ----------
+
+// "--" (or any dashes) means the other players took no tricks at all.
+function isNoTricks(text: string): boolean {
+  return /^[-–—]+$/.test(text.trim());
+}
+
+// Bids can only be 100-200, or 400.
+function isValidBid(text: string): boolean {
+  const bid = Number(text.trim());
+  return Number.isInteger(bid) && ((bid >= 100 && bid <= 200) || bid === SHOOT_BID);
+}
+
+// Score one hand. Returns null if the hand isn't fully filled in.
+function scoreHand(hand: Hand): HandResult | null {
+  const bidText = hand.bid.trim();
+  const oppText = hand.opp.trim();
+  if (bidText === "" || oppText === "") return null;
+  if (hand.bidder < 0 || hand.partner < 0) return null;
+  if (!isValidBid(bidText)) return null;
+  const bid = Number(bidText);
+
+  const noTricks = isNoTricks(oppText);
+  const oppPoints = noTricks ? 0 : Number(oppText);
+  if (!Number.isInteger(oppPoints) || oppPoints < 0 || oppPoints > HAND_POINTS) return null;
+
+  const teamPoints = HAND_POINTS - oppPoints;
+  const made = bid === SHOOT_BID ? noTricks : teamPoints >= bid;
+  const madePoints = bid === SHOOT_BID ? SHOOT_BID : teamPoints; // making 400 scores 400
+
+  const deltas: number[] = [];
+  for (let p = 0; p < PLAYER_COUNT; p++) {
+    const onTeam = p === hand.bidder || p === hand.partner;
+    deltas.push(onTeam ? (made ? madePoints : -bid) : oppPoints);
+  }
+  return { deltas, made };
+}
+
+// Bidder wins if they reached 500, otherwise the highest score at 500+.
+function findWinner(totals: number[], bidder: number): number {
+  if (totals[bidder] >= WIN_SCORE) return bidder;
+  let best = -1;
+  totals.forEach((total, p) => {
+    if (total >= WIN_SCORE && (best < 0 || total > totals[best])) best = p;
+  });
+  return best;
+}
+
+function zeros(): number[] {
+  return new Array(PLAYER_COUNT).fill(0);
+}
+
+// Score every hand in order. When someone wins, the next hand starts a fresh game.
+function scoreGame(hands: Hand[]): GameResult {
+  const game: GameResult = { results: [], totals: [], handNumbers: [], winners: [], current: zeros() };
+  let running = zeros();
+  let handNumber = 0;
+
+  hands.forEach((hand) => {
+    const result = scoreHand(hand);
+    if (result) running = running.map((total, p) => total + result.deltas[p]);
+    handNumber++;
+    const winner = result ? findWinner(running, hand.bidder) : -1;
+
+    game.results.push(result);
+    game.totals.push(running);
+    game.handNumbers.push(handNumber);
+    game.winners.push(winner);
+
+    if (winner >= 0) {
+      running = zeros();
+      handNumber = 0;
+    }
+  });
+  game.current = running;
+  return game;
+}
+
+// ---------- Page ----------
+
+let game: Game;
+
+function newHand(): Hand {
+  return { bid: "", opp: "", bidder: -1, partner: -1 };
+}
+
+function loadGame(): Game {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+    if (saved && Array.isArray(saved.names) && Array.isArray(saved.hands)) return saved;
+  } catch {}
+  return { names: ["", "", "", "", ""], hands: [newHand()] };
+}
+
+function saveGame(): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(game));
+  } catch {}
+}
+
+function playerName(p: number): string {
+  return game.names[p].trim() || `Player ${p + 1}`;
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
+// Click a player's cell: first click marks ★ bidder, next click marks ✱ partner.
+// Bidder's cell cycles: ★ -> ★ alone -> clear. Partner's cell: ✱ -> clear.
+function toggleMark(hand: Hand, p: number): void {
+  if (hand.bidder === p && hand.partner === p) {
+    hand.bidder = -1;
+    hand.partner = -1;
+  } else if (hand.bidder === p) {
+    hand.partner = p; // going alone
+  } else if (hand.partner === p) {
+    hand.partner = -1;
+  } else if (hand.bidder < 0) {
+    hand.bidder = p;
+  } else {
+    hand.partner = p;
+  }
+}
+
+function markText(hand: Hand, p: number): string {
+  if (p === hand.bidder && p === hand.partner) return "★ alone";
+  if (p === hand.bidder) return "★";
+  if (p === hand.partner) return "✱";
+  return "";
+}
+
+// A typed cell (Bid or Opp) that writes straight into the hand.
+function inputCell(hand: Hand, field: "bid" | "opp"): HTMLTableCellElement {
+  const td = el("td", field + "-col");
+  const input = el("input");
+  input.value = hand[field];
+  input.inputMode = field === "bid" ? "numeric" : "text";
+  input.setAttribute("aria-label", field === "bid" ? "Bid" : "Opp points");
+  input.addEventListener("input", () => {
+    hand[field] = input.value;
+    refresh();
+  });
+  td.append(input);
+  return td;
+}
+
+// Rebuild the whole table (after adding/deleting hands).
+function buildTable(): void {
+  const table = document.getElementById("sheet") as HTMLTableElement;
+  const head = table.tHead!;
+  const body = table.tBodies[0];
+  const foot = table.tFoot!;
+  head.innerHTML = "";
+  body.innerHTML = "";
+  foot.innerHTML = "";
+
+  // Header: Bid | player names | Opp pts | # |
+  const headRow = head.insertRow();
+  headRow.append(el("th", "bid-col", "Bid"));
+  game.names.forEach((name, p) => {
+    const th = el("th", "player-col");
+    const input = el("input", "name");
+    input.value = name;
+    input.placeholder = `Player ${p + 1}`;
+    input.setAttribute("aria-label", `Player ${p + 1} name`);
+    input.addEventListener("input", () => {
+      game.names[p] = input.value;
+      refresh();
+    });
+    th.append(input);
+    headRow.append(th);
+  });
+  headRow.append(el("th", "opp-col", "Opp pts"), el("th", "num-col", "#"), el("th", "del-col"));
+
+  // One row per hand, each followed by a (hidden) game-over line
+  game.hands.forEach((hand, h) => {
+    const row = body.insertRow();
+    row.className = "hand";
+    row.append(inputCell(hand, "bid"));
+    for (let p = 0; p < PLAYER_COUNT; p++) {
+      const td = el("td", "player-col");
+      const button = el("button", "cell");
+      button.type = "button";
+      button.append(el("span", "num"), el("span", "mark"));
+      button.addEventListener("click", () => {
+        toggleMark(hand, p);
+        refresh();
+      });
+      td.append(button);
+      row.append(td);
+    }
+    row.append(inputCell(hand, "opp"), el("td", "num-col"));
+
+    const del = el("button", "delete", "×");
+    del.type = "button";
+    del.title = "Delete hand";
+    del.addEventListener("click", () => deleteHand(h));
+    const delCell = el("td", "del-col");
+    delCell.append(del);
+    row.append(delCell);
+
+    const line = body.insertRow();
+    line.className = "game-over";
+    line.hidden = true;
+    const lineCell = el("td");
+    lineCell.colSpan = PLAYER_COUNT + 4;
+    line.append(lineCell);
+  });
+
+  // Totals row
+  const footRow = foot.insertRow();
+  footRow.append(el("th", "bid-col", "Total"));
+  for (let p = 0; p < PLAYER_COUNT; p++) {
+    const td = el("td", "player-col");
+    td.append(el("span", "num"));
+    footRow.append(td);
+  }
+  footRow.append(el("td", "opp-col"), el("td", "num-col"), el("td", "del-col"));
+
+  refresh();
+}
+
+// Show a score like the paper sheet: negatives circled, "—" for no change.
+function showScore(span: Element, total: number | null, delta: number, showDash: boolean): void {
+  const dash = showDash && delta === 0;
+  span.classList.toggle("neg", total !== null && total < 0 && !dash);
+  span.setAttribute("title", total === null ? "" : String(total));
+  if (total === null) span.textContent = "";
+  else if (dash) span.textContent = "—";
+  else span.textContent = String(Math.abs(total));
+}
+
+// Recalculate every score from the current inputs (no rebuild, keeps focus).
+function refresh(): void {
+  const result = scoreGame(game.hands);
+
+  const rows = document.querySelectorAll<HTMLTableRowElement>("#sheet tbody tr.hand");
+  rows.forEach((row, h) => {
+    const hand = game.hands[h];
+    const handResult = result.results[h];
+    const winner = result.winners[h];
+    row.classList.toggle("pending", handResult === null);
+    row.querySelector("td.num-col")!.textContent = String(result.handNumbers[h]);
+
+    const bidInput = row.querySelector("td.bid-col input")!;
+    bidInput.classList.toggle("bad", hand.bid.trim() !== "" && !isValidBid(hand.bid));
+
+    row.querySelectorAll("td.player-col").forEach((td, p) => {
+      const total = handResult ? result.totals[h][p] : null;
+      showScore(td.querySelector(".num")!, total, handResult ? handResult.deltas[p] : 0, true);
+      td.querySelector(".mark")!.textContent = markText(hand, p);
+      td.classList.toggle("team", p === hand.bidder || p === hand.partner);
+    });
+
+    // Game-over line under the winning hand
+    const line = row.nextElementSibling as HTMLTableRowElement;
+    line.hidden = winner < 0;
+    line.cells[0].textContent = winner < 0 ? "" : `${playerName(winner)} wins with ${result.totals[h][winner]}!`;
+  });
+
+  // Totals of the game still going
+  document.querySelectorAll("#sheet tfoot td.player-col").forEach((td, p) => {
+    showScore(td.querySelector(".num")!, result.current[p], 0, false);
+  });
+
+  saveGame();
+}
+
+function addHand(): void {
+  game.hands.push(newHand());
+  buildTable();
+  const inputs = document.querySelectorAll<HTMLInputElement>("#sheet tbody td.bid-col input");
+  inputs[inputs.length - 1].focus();
+}
+
+function deleteHand(h: number): void {
+  if (!confirm("Delete this hand?")) return;
+  game.hands.splice(h, 1);
+  buildTable();
+}
+
+// The only thing that clears the sheet.
+function resetSheet(): void {
+  if (!confirm("Clear every hand and start over? Player names stay.")) return;
+  game.hands = [newHand()];
+  buildTable();
+}
+
+function start(): void {
+  game = loadGame();
+  document.getElementById("add-hand")!.addEventListener("click", addHand);
+  document.getElementById("reset")!.addEventListener("click", resetSheet);
+  buildTable();
+}
+
+// Node (tests) gets the scoring functions; the browser starts the page.
+declare var module: any;
+if (typeof module !== "undefined") module.exports = { scoreHand, scoreGame, findWinner, toggleMark, isValidBid };
+if (typeof document !== "undefined") start();

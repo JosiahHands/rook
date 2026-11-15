@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rook Score</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="pad">
+    <header class="top">
+      <h1>Rook</h1>
+      <button id="reset" type="button">Reset</button>
+    </header>
+
+    <div class="table-wrap">
+      <table id="sheet">
+        <thead></thead>
+        <tbody></tbody>
+        <tfoot></tfoot>
+      </table>
+    </div>
+
+    <button id="add-hand" type="button">+ Hand</button>
+
+    <p class="help">
+      Each hand: tap the bidder (★), then the partner (✱). Tap the bidder again to go alone, again to clear.<br>
+      Bids: 100–200, or 400. Opp pts: a number, or <b>--</b> if the others took no tricks. A 400 bid needs <b>--</b> and scores 400.<br>
+      First to 500 wins, then a line is drawn and a fresh game starts below. Reset clears the whole sheet.
+    </p>
+  </main>
+  <script src="script.js"></script>
+</body>
+</html>
