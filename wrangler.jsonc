@@ -1,0 +1,9 @@
+// Cloudflare deploy: serves index.html, style.css, script.js as static files.
+// Deploy with: npm run deploy
+{
+  "name": "rook",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "."
+  }
+}

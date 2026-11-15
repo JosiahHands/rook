@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "build": "tsc",
-    "test": "tsc && node test.js"
+    "test": "tsc && node test.js",
+    "deploy": "tsc && npx wrangler@4 deploy"
   }
 }
