@@ -169,6 +169,8 @@ function inputCell(hand: Hand, field: "bid" | "opp"): HTMLTableCellElement {
   input.inputMode = field === "bid" ? "numeric" : "text";
   input.setAttribute("aria-label", field === "bid" ? "Bid" : "Opp points");
   input.addEventListener("input", () => {
+    // Phones turn "--" into one long dash: put it back to "--".
+    if (field === "opp" && isNoTricks(input.value)) input.value = "--";
     hand[field] = input.value;
     refresh();
   });
@@ -181,10 +183,8 @@ function buildTable(): void {
   const table = document.getElementById("sheet") as HTMLTableElement;
   const head = table.tHead!;
   const body = table.tBodies[0];
-  const foot = table.tFoot!;
   head.innerHTML = "";
   body.innerHTML = "";
-  foot.innerHTML = "";
 
   // Header: Bid | player names | Opp pts | # |
   const headRow = head.insertRow();
@@ -239,32 +239,34 @@ function buildTable(): void {
     line.append(lineCell);
   });
 
-  // Totals row
-  const footRow = foot.insertRow();
-  footRow.append(el("th", "bid-col", "Total"));
-  for (let p = 0; p < PLAYER_COUNT; p++) {
-    const td = el("td", "player-col");
-    td.append(el("span", "num"));
-    footRow.append(td);
-  }
-  footRow.append(el("td", "opp-col"), el("td", "num-col"), el("td", "del-col"));
-
   refresh();
 }
 
-// Show a score like the paper sheet: negatives circled, "—" for no change.
-function showScore(span: Element, total: number | null, delta: number, showDash: boolean): void {
-  const dash = showDash && delta === 0;
-  span.classList.toggle("neg", total !== null && total < 0 && !dash);
+// Show a score like the paper sheet: negatives circled (no minus sign).
+function showScore(span: Element, total: number | null): void {
+  span.classList.toggle("neg", total !== null && total < 0);
   span.setAttribute("title", total === null ? "" : String(total));
-  if (total === null) span.textContent = "";
-  else if (dash) span.textContent = "—";
-  else span.textContent = String(Math.abs(total));
+  span.textContent = total === null ? "" : String(Math.abs(total));
+}
+
+// The last scored hand of each game is bold: it shows the current totals.
+function latestHands(result: GameResult): boolean[] {
+  const latest = result.results.map(() => false);
+  let found = false; // already found a later scored hand in this game
+  for (let h = result.results.length - 1; h >= 0; h--) {
+    if (result.winners[h] >= 0) found = false; // a win ends that game
+    if (result.results[h] && !found) {
+      latest[h] = true;
+      found = true;
+    }
+  }
+  return latest;
 }
 
 // Recalculate every score from the current inputs (no rebuild, keeps focus).
 function refresh(): void {
   const result = scoreGame(game.hands);
+  const latest = latestHands(result);
 
   const rows = document.querySelectorAll<HTMLTableRowElement>("#sheet tbody tr.hand");
   rows.forEach((row, h) => {
@@ -272,6 +274,7 @@ function refresh(): void {
     const handResult = result.results[h];
     const winner = result.winners[h];
     row.classList.toggle("pending", handResult === null);
+    row.classList.toggle("latest", latest[h]);
     row.querySelector("td.num-col")!.textContent = String(result.handNumbers[h]);
 
     const bidInput = row.querySelector("td.bid-col input")!;
@@ -279,7 +282,7 @@ function refresh(): void {
 
     row.querySelectorAll("td.player-col").forEach((td, p) => {
       const total = handResult ? result.totals[h][p] : null;
-      showScore(td.querySelector(".num")!, total, handResult ? handResult.deltas[p] : 0, true);
+      showScore(td.querySelector(".num")!, total);
       td.querySelector(".mark")!.textContent = markText(hand, p);
       td.classList.toggle("team", p === hand.bidder || p === hand.partner);
     });
@@ -288,11 +291,6 @@ function refresh(): void {
     const line = row.nextElementSibling as HTMLTableRowElement;
     line.hidden = winner < 0;
     line.cells[0].textContent = winner < 0 ? "" : `${playerName(winner)} wins with ${result.totals[h][winner]}!`;
-  });
-
-  // Totals of the game still going
-  document.querySelectorAll("#sheet tfoot td.player-col").forEach((td, p) => {
-    showScore(td.querySelector(".num")!, result.current[p], 0, false);
   });
 
   saveGame();

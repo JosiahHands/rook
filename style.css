@@ -136,10 +136,8 @@ input::placeholder { color: var(--faded); }
 
 tr.pending .num { color: var(--faded); }
 
-tfoot th, tfoot td {
-  font-weight: 700;
-  border-top: 3px double var(--ink);
-}
+/* latest hand of each game shows the totals */
+tr.latest .num { font-weight: 700; }
 
 #add-hand { margin-top: 0.75rem; }
 
