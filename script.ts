@@ -14,7 +14,11 @@ type Hand = {
   partner: number; // player index, -1 = none, same as bidder = going alone
 };
 
-type Game = { names: string[]; hands: Hand[] };
+type Game = {
+  names: string[];
+  hands: Hand[];
+  firstDealer: number; // who dealt hand 1 of the day, -1 = not picked
+};
 
 type HandResult = { deltas: number[]; made: boolean };
 
@@ -74,6 +78,35 @@ function findWinner(totals: number[], bidder: number): number {
   return best;
 }
 
+// The dealer moves one seat to the right (next column) every hand, all day.
+function dealerOf(firstDealer: number, handIndex: number): number {
+  if (firstDealer < 0) return -1;
+  return (firstDealer + handIndex) % PLAYER_COUNT;
+}
+
+type BigWinner = {
+  wins: number[];    // games won per player
+  points: number[];  // per player: final scores of every finished game added up
+  winners: number[]; // the Big Winner (more than one only if still tied)
+};
+
+// Most games won. A tie goes to the tied player with the most total points.
+function findBigWinner(result: GameResult): BigWinner {
+  const wins = zeros();
+  const points = zeros();
+  result.winners.forEach((winner, h) => {
+    if (winner < 0) return;
+    wins[winner]++;
+    result.totals[h].forEach((total, p) => (points[p] += total));
+  });
+
+  const mostWins = Math.max(...wins);
+  if (mostWins === 0) return { wins, points, winners: [] };
+  const tied = wins.flatMap((w, p) => (w === mostWins ? [p] : []));
+  const mostPoints = Math.max(...tied.map((p) => points[p]));
+  return { wins, points, winners: tied.filter((p) => points[p] === mostPoints) };
+}
+
 function zeros(): number[] {
   return new Array(PLAYER_COUNT).fill(0);
 }
@@ -115,9 +148,12 @@ function newHand(): Hand {
 function loadGame(): Game {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
-    if (saved && Array.isArray(saved.names) && Array.isArray(saved.hands)) return saved;
+    if (saved && Array.isArray(saved.names) && Array.isArray(saved.hands)) {
+      if (typeof saved.firstDealer !== "number") saved.firstDealer = -1;
+      return saved;
+    }
   } catch {}
-  return { names: ["", "", "", "", ""], hands: [newHand()] };
+  return { names: ["", "", "", "", ""], hands: [newHand()], firstDealer: -1 };
 }
 
 function saveGame(): void {
@@ -213,7 +249,7 @@ function buildTable(): void {
       const td = el("td", "player-col");
       const button = el("button", "cell");
       button.type = "button";
-      button.append(el("span", "num"), el("span", "mark"));
+      button.append(el("span", "dealer", "D"), el("span", "num"), el("span", "mark"));
       button.addEventListener("click", () => {
         toggleMark(hand, p);
         refresh();
@@ -284,6 +320,7 @@ function refresh(): void {
       const total = handResult ? result.totals[h][p] : null;
       showScore(td.querySelector(".num")!, total);
       td.querySelector(".mark")!.textContent = markText(hand, p);
+      (td.querySelector(".dealer") as HTMLElement).hidden = p !== dealerOf(game.firstDealer, h);
       td.classList.toggle("team", p === hand.bidder || p === hand.partner);
     });
 
@@ -293,7 +330,51 @@ function refresh(): void {
     line.cells[0].textContent = winner < 0 ? "" : `${playerName(winner)} wins with ${result.totals[h][winner]}!`;
   });
 
+  showDealer();
   saveGame();
+}
+
+// "First dealer" picker at the top, and who is dealing the newest hand.
+function showDealer(): void {
+  const select = document.getElementById("first-dealer") as HTMLSelectElement;
+  if (select.options.length !== PLAYER_COUNT + 1) {
+    select.innerHTML = "";
+    select.append(new Option("Pick...", "-1"));
+    for (let p = 0; p < PLAYER_COUNT; p++) select.append(new Option("", String(p)));
+  }
+  for (let p = 0; p < PLAYER_COUNT; p++) select.options[p + 1].text = playerName(p);
+  select.value = String(game.firstDealer);
+
+  const now = dealerOf(game.firstDealer, game.hands.length - 1);
+  document.getElementById("now-dealing")!.textContent = now < 0 ? "" : `Now dealing: ${playerName(now)}`;
+}
+
+// End of the day: show who won the most games.
+function showBigWinner(): void {
+  const big = findBigWinner(scoreGame(game.hands));
+  const title = document.getElementById("big-winner-name")!;
+  const note = document.getElementById("big-winner-note")!;
+  const list = document.getElementById("big-winner-list")!;
+
+  if (big.winners.length === 0) {
+    title.textContent = "No one has won a game yet.";
+    note.textContent = "";
+  } else {
+    title.textContent = big.winners.map(playerName).join(" & ");
+    const games = big.wins[big.winners[0]];
+    const tiedOnGames = big.wins.filter((w) => w === games).length > 1;
+    note.textContent = `${games} game${games === 1 ? "" : "s"} won` +
+      (tiedOnGames ? ` (tied on games, so total points decided it)` : "");
+  }
+
+  list.innerHTML = "";
+  const order = [0, 1, 2, 3, 4].sort((a, b) => big.wins[b] - big.wins[a] || big.points[b] - big.points[a]);
+  order.forEach((p) => {
+    const games = big.wins[p];
+    list.append(el("li", "", `${playerName(p)}: ${games} game${games === 1 ? "" : "s"}, ${big.points[p]} pts`));
+  });
+
+  (document.getElementById("big-winner") as HTMLDialogElement).showModal();
 }
 
 function addHand(): void {
@@ -313,6 +394,7 @@ function deleteHand(h: number): void {
 function resetSheet(): void {
   if (!confirm("Clear every hand and start over? Player names stay.")) return;
   game.hands = [newHand()];
+  game.firstDealer = -1;
   buildTable();
 }
 
@@ -320,10 +402,18 @@ function start(): void {
   game = loadGame();
   document.getElementById("add-hand")!.addEventListener("click", addHand);
   document.getElementById("reset")!.addEventListener("click", resetSheet);
+  document.getElementById("end-day")!.addEventListener("click", showBigWinner);
+  document.getElementById("close-big-winner")!.addEventListener("click", () => {
+    (document.getElementById("big-winner") as HTMLDialogElement).close();
+  });
+  document.getElementById("first-dealer")!.addEventListener("change", (event) => {
+    game.firstDealer = Number((event.target as HTMLSelectElement).value);
+    refresh();
+  });
   buildTable();
 }
 
 // Node (tests) gets the scoring functions; the browser starts the page.
 declare var module: any;
-if (typeof module !== "undefined") module.exports = { scoreHand, scoreGame, findWinner, toggleMark, isValidBid };
+if (typeof module !== "undefined") module.exports = { scoreHand, scoreGame, findWinner, toggleMark, isValidBid, dealerOf, findBigWinner };
 if (typeof document !== "undefined") start();
