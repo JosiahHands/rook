@@ -13,8 +13,16 @@
   <main class="pad">
     <header class="top">
       <h1>Rook</h1>
-      <button id="reset" type="button">Reset</button>
+      <div class="top-buttons">
+        <button id="end-day" type="button">End of Day</button>
+        <button id="reset" type="button">Reset</button>
+      </div>
     </header>
+
+    <p class="dealer-bar">
+      <label>First dealer: <select id="first-dealer"></select></label>
+      <span id="now-dealing"></span>
+    </p>
 
     <div class="table-wrap">
       <table id="sheet">
@@ -28,9 +36,18 @@
     <p class="help">
       Each hand: tap the bidder (★), then the partner (✱). Tap the bidder again to go alone, again to clear.<br>
       Bids: 100–200, or 400. Opp pts: a number, or <b>--</b> if the others took no tricks. A 400 bid needs <b>--</b> and scores 400.<br>
-      Every hand shows the running totals; the latest is in bold. First to 500 wins, then a line is drawn and a fresh game starts below. Reset clears the whole sheet.
+      Every hand shows the running totals; the latest is in bold. First to 500 wins, then a line is drawn and a fresh game starts below. Pick the first dealer at the start of the day; the deal (D) moves one seat right each hand.<br>
+      At the end of the day, tap End of Day to see The Big Winner: most games won, ties go to most total points. Reset clears the whole sheet.
     </p>
   </main>
+
+  <dialog id="big-winner">
+    <h2>The Big Winner!</h2>
+    <p id="big-winner-name" class="big-name"></p>
+    <p id="big-winner-note"></p>
+    <ol id="big-winner-list"></ol>
+    <button id="close-big-winner" type="button">Close</button>
+  </dialog>
   <script src="script.js"></script>
 </body>
 </html>

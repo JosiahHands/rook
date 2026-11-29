@@ -41,6 +41,53 @@ body {
 
 h1 { margin: 0; font-size: 2.6rem; }
 
+.top-buttons { display: flex; gap: 0.5rem; }
+
+/* dealer picker */
+.dealer-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  margin: 0.25rem 0 0.5rem;
+  font-size: 1.4rem;
+}
+select {
+  font: inherit;
+  color: var(--ink);
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid var(--ink);
+}
+#now-dealing { font-weight: 700; }
+
+/* circled D on the dealer's cell */
+.dealer {
+  font-size: 0.95rem;
+  font-weight: 700;
+  border: 1.5px solid var(--ink);
+  border-radius: 50%;
+  width: 1.3em;
+  height: 1.3em;
+  line-height: 1.2em;
+}
+.dealer[hidden] { display: none; }
+
+/* End of Day popup */
+dialog {
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  padding: 1rem 1.5rem 1.25rem;
+  max-width: min(90vw, 420px);
+  text-align: center;
+}
+dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
+dialog h2 { margin: 0; font-size: 2.4rem; }
+.big-name { margin: 0.25rem 0; font-size: 2.2rem; font-weight: 700; }
+dialog ol { text-align: left; font-size: 1.4rem; margin: 0.5rem 0 1rem; }
+
 button {
   font: inherit;
   color: var(--ink);

@@ -8,6 +8,8 @@ const rook: {
   scoreGame: typeof scoreGame;
   toggleMark: typeof toggleMark;
   isValidBid: typeof isValidBid;
+  dealerOf: typeof dealerOf;
+  findBigWinner: typeof findBigWinner;
 } = require("./script.js");
 
 let failures = 0;
@@ -109,6 +111,33 @@ check("hand after win starts at 0", twoGames.totals[4], [20, 180, 180, 20, 20]);
 check("hand numbers restart", twoGames.handNumbers, [1, 2, 3, 4, 1]);
 check("current = new game", twoGames.current, [20, 180, 180, 20, 20]);
 check("right after a win, current is 0", bidderWins.current, [0, 0, 0, 0, 0]);
+
+// ---- dealer ----
+check("no dealer picked", rook.dealerOf(-1, 3), -1);
+check("dealer cycles left to right", [0, 1, 2, 3, 4, 5, 6].map((h) => rook.dealerOf(B, h)), [B, D, K, J, V, B, D]);
+
+// ---- Big Winner ----
+const win = (bidder: number, partner: number) => hand("200", bidder, partner, "--"); // +200 to the team
+const noGames = rook.findBigWinner(rook.scoreGame(sheet));
+check("no games won: no Big Winner", noGames.winners, []);
+
+// J wins two games, B wins one
+const day = rook.scoreGame([win(J, B), win(J, B), win(J, V), win(J, B), win(B, V), win(B, V), win(J, K), win(J, K), win(J, K)]);
+const big = rook.findBigWinner(day);
+check("games won", big.wins, [2, 0, 1, 0, 0]);
+check("most games wins", big.winners, [J]);
+
+// J and B each win one game; B's points are higher
+const tieDay = rook.scoreGame([win(J, K), win(J, K), win(J, K), win(B, V), win(B, D), win(B, V)]);
+const tie = rook.findBigWinner(tieDay);
+check("tied games", tie.wins, [1, 0, 1, 0, 0]);
+check("tie points", tie.points, [600, 400, 600, 200, 600]);
+check("still tied on points: both", tie.winners, [J, B]);
+
+// same, but B finishes game 2 with 800 (a made 400 bid)
+const tieDay2 = rook.scoreGame([win(J, K), win(J, K), win(J, K), win(B, V), win(B, D), hand("400", B, V, "--")]);
+check("tie points 2", rook.findBigWinner(tieDay2).points, [600, 600, 800, 200, 600]);
+check("tie broken by points", rook.findBigWinner(tieDay2).winners, [B]);
 
 console.log(failures === 0 ? "\nAll tests passed." : `\n${failures} test(s) failed.`);
 process.exitCode = failures === 0 ? 0 : 1;
