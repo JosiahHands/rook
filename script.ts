@@ -205,8 +205,9 @@ function inputCell(hand: Hand, field: "bid" | "opp"): HTMLTableCellElement {
   input.inputMode = field === "bid" ? "numeric" : "text";
   input.setAttribute("aria-label", field === "bid" ? "Bid" : "Opp points");
   input.addEventListener("input", () => {
-    // Phones turn "--" into one long dash: put it back to "--".
-    if (field === "opp" && isNoTricks(input.value)) input.value = "--";
+    // Any dash typed in Opp becomes "--", but not while erasing, so backspace works.
+    const erasing = input.value.length < hand[field].length;
+    if (field === "opp" && !erasing && isNoTricks(input.value)) input.value = "--";
     hand[field] = input.value;
     refresh();
   });
