@@ -5,16 +5,17 @@ const PLAYER_COUNT = 5;
 const WIN_SCORE = 500;
 const HAND_POINTS = 200; // total points in every hand
 const SHOOT_BID = 400; // this bid must take every trick
+const BID_STEP = 5; // bids go up by 5
 const STORAGE_KEY = "rook-game";
 // ---------- Scoring (no page code) ----------
-// "--" (or any dashes) means the other players took no tricks at all.
+// "-" (or any dashes) means the other players took no tricks at all.
 function isNoTricks(text) {
     return /^[-–—]+$/.test(text.trim());
 }
-// Bids can only be 100-200, or 400.
+// Bids can only be 100-200 in steps of 5, or 400.
 function isValidBid(text) {
     const bid = Number(text.trim());
-    return Number.isInteger(bid) && ((bid >= 100 && bid <= 200) || bid === SHOOT_BID);
+    return bid % BID_STEP === 0 && ((bid >= 100 && bid <= 200) || bid === SHOOT_BID);
 }
 // Score one hand. Returns null if the hand isn't fully filled in.
 function scoreHand(hand) {
@@ -112,6 +113,11 @@ function loadGame() {
         if (saved && Array.isArray(saved.names) && Array.isArray(saved.hands)) {
             if (typeof saved.firstDealer !== "number")
                 saved.firstDealer = -1;
+            // Older sheets saved "--": show it as "-".
+            saved.hands.forEach((hand) => {
+                if (isNoTricks(hand.opp))
+                    hand.opp = "-";
+            });
             return saved;
         }
     }
@@ -172,9 +178,9 @@ function inputCell(hand, field) {
     input.inputMode = field === "bid" ? "numeric" : "text";
     input.setAttribute("aria-label", field === "bid" ? "Bid" : "Opp points");
     input.addEventListener("input", () => {
-        // Phones turn "--" into one long dash: put it back to "--".
+        // Any dashes typed in Opp become a single "-".
         if (field === "opp" && isNoTricks(input.value))
-            input.value = "--";
+            input.value = "-";
         hand[field] = input.value;
         refresh();
     });
