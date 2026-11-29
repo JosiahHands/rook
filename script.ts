@@ -5,11 +5,12 @@ const PLAYER_COUNT = 5;
 const WIN_SCORE = 500;
 const HAND_POINTS = 200; // total points in every hand
 const SHOOT_BID = 400;   // this bid must take every trick
+const BID_STEP = 5;      // bids go up by 5
 const STORAGE_KEY = "rook-game";
 
 type Hand = {
   bid: string;     // text typed in the Bid cell
-  opp: string;     // text typed in the Opp cell: a number, or "--" for no tricks
+  opp: string;     // text typed in the Opp cell: a number, or "-" for no tricks
   bidder: number;  // player index, -1 = none
   partner: number; // player index, -1 = none, same as bidder = going alone
 };
@@ -32,15 +33,15 @@ type GameResult = {
 
 // ---------- Scoring (no page code) ----------
 
-// "--" (or any dashes) means the other players took no tricks at all.
+// "-" (or any dashes) means the other players took no tricks at all.
 function isNoTricks(text: string): boolean {
   return /^[-–—]+$/.test(text.trim());
 }
 
-// Bids can only be 100-200, or 400.
+// Bids can only be 100-200 in steps of 5, or 400.
 function isValidBid(text: string): boolean {
   const bid = Number(text.trim());
-  return Number.isInteger(bid) && ((bid >= 100 && bid <= 200) || bid === SHOOT_BID);
+  return bid % BID_STEP === 0 && ((bid >= 100 && bid <= 200) || bid === SHOOT_BID);
 }
 
 // Score one hand. Returns null if the hand isn't fully filled in.
@@ -150,6 +151,10 @@ function loadGame(): Game {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
     if (saved && Array.isArray(saved.names) && Array.isArray(saved.hands)) {
       if (typeof saved.firstDealer !== "number") saved.firstDealer = -1;
+      // Older sheets saved "--": show it as "-".
+      saved.hands.forEach((hand: Hand) => {
+        if (isNoTricks(hand.opp)) hand.opp = "-";
+      });
       return saved;
     }
   } catch {}
@@ -205,9 +210,8 @@ function inputCell(hand: Hand, field: "bid" | "opp"): HTMLTableCellElement {
   input.inputMode = field === "bid" ? "numeric" : "text";
   input.setAttribute("aria-label", field === "bid" ? "Bid" : "Opp points");
   input.addEventListener("input", () => {
-    // Any dash typed in Opp becomes "--", but not while erasing, so backspace works.
-    const erasing = input.value.length < hand[field].length;
-    if (field === "opp" && !erasing && isNoTricks(input.value)) input.value = "--";
+    // Any dashes typed in Opp become a single "-".
+    if (field === "opp" && isNoTricks(input.value)) input.value = "-";
     hand[field] = input.value;
     refresh();
   });

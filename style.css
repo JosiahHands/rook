@@ -109,7 +109,7 @@ tr.game-over td {
   border-bottom: 3px solid var(--ink);
 }
 
-/* bid outside 100-200 or 400 */
+/* bid not allowed (100-200 in steps of 5, or 400) */
 input.bad { color: var(--bad); text-decoration: line-through; }
 
 .table-wrap { overflow-x: auto; }

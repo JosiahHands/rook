@@ -34,10 +34,10 @@ const J = 0, V = 1, B = 2, D = 3, K = 4;
 // ---- example.pdf, hand by hand ----
 const sheet = [
   hand("175", V, K, "30"),
-  hand("175", D, B, "--"),
+  hand("175", D, B, "-"),
   hand("400", D, K, "25"),
   hand("180", V, D, "20"),
-  hand("180", D, V, "--"),
+  hand("180", D, V, "-"),
 ];
 const sheetResult = rook.scoreGame(sheet);
 check("sheet hand 1", sheetResult.totals[0], [30, -175, 30, 30, -175]);
@@ -50,17 +50,17 @@ check("sheet no winner", sheetResult.winners, [-1, -1, -1, -1, -1]);
 // ---- single hands ----
 check("make bid exactly", rook.scoreHand(hand("180", J, B, "20"))?.deltas, [180, 20, 180, 20, 20]);
 check("miss bid by 5", rook.scoreHand(hand("185", J, B, "20"))?.deltas, [-185, 20, -185, 20, 20]);
-check("-- gives team 200", rook.scoreHand(hand("150", J, B, "--"))?.deltas, [200, 0, 200, 0, 0]);
+check("- gives team 200", rook.scoreHand(hand("150", J, B, "-"))?.deltas, [200, 0, 200, 0, 0]);
 check("0 also gives team 200", rook.scoreHand(hand("150", J, B, "0"))?.deltas, [200, 0, 200, 0, 0]);
-check("em dash works like --", rook.scoreHand(hand("150", J, B, "—"))?.deltas, [200, 0, 200, 0, 0]);
-check("400 with -- scores 400", rook.scoreHand(hand("400", J, B, "--"))?.deltas, [400, 0, 400, 0, 0]);
+check("em dash works like -", rook.scoreHand(hand("150", J, B, "—"))?.deltas, [200, 0, 200, 0, 0]);
+check("400 with - scores 400", rook.scoreHand(hand("400", J, B, "-"))?.deltas, [400, 0, 400, 0, 0]);
 check("400 with 0 loses", rook.scoreHand(hand("400", J, B, "0"))?.deltas, [-400, 0, -400, 0, 0]);
 check("400 with 5 loses", rook.scoreHand(hand("400", J, B, "5"))?.deltas, [-400, 5, -400, 5, 5]);
 
 // ---- going alone (partner = bidder) ----
 check("alone makes bid", rook.scoreHand(hand("150", J, J, "50"))?.deltas, [150, 50, 50, 50, 50]);
 check("alone misses bid", rook.scoreHand(hand("180", J, J, "50"))?.deltas, [-180, 50, 50, 50, 50]);
-check("alone makes 400", rook.scoreHand(hand("400", J, J, "--"))?.deltas, [400, 0, 0, 0, 0]);
+check("alone makes 400", rook.scoreHand(hand("400", J, J, "-"))?.deltas, [400, 0, 0, 0, 0]);
 
 // ---- tapping cells ----
 const taps = hand("", -1, -1, "");
@@ -82,30 +82,33 @@ check("opp not a number", rook.scoreHand(hand("150", J, B, "abc")), null);
 check("opp over 200", rook.scoreHand(hand("150", J, B, "250")), null);
 check("bid 95 not allowed", rook.scoreHand(hand("95", J, B, "20")), null);
 check("bid 205 not allowed", rook.scoreHand(hand("205", J, B, "20")), null);
-check("bid 300 not allowed", rook.scoreHand(hand("300", J, B, "--")), null);
+check("bid 300 not allowed", rook.scoreHand(hand("300", J, B, "-")), null);
 check("bids 100, 200, 400 allowed", ["100", "200", "400"].map(rook.isValidBid), [true, true, true]);
+check("bids go up by 5", ["105", "195", "101", "152", "199", "150.5"].map(rook.isValidBid), [true, true, false, false, false, false]);
+check("bid 152 scores nothing", rook.scoreHand(hand("152", J, B, "20")), null);
+check("old -- still works", rook.scoreHand(hand("400", J, B, "--"))?.deltas, [400, 0, 400, 0, 0]);
 check("unfinished hand keeps totals", rook.scoreGame([hand("180", J, B, "20"), hand("", -1, -1, "")]).totals[1], [180, 20, 180, 20, 20]);
 
 // ---- winning ----
-const lead = [hand("150", J, V, "--"), hand("150", J, B, "--"), hand("150", B, K, "--")];
+const lead = [hand("150", J, V, "-"), hand("150", J, B, "-"), hand("150", B, K, "-")];
 // totals now: J 400, V 200, B 400, D 0, K 200
-const bidderWins = rook.scoreGame([...lead, hand("150", B, J, "--")]); // J 600, B 600
+const bidderWins = rook.scoreGame([...lead, hand("150", B, J, "-")]); // J 600, B 600
 check("bidder wins on tie", bidderWins.winners[3], B);
 
 const notBidder = rook.scoreGame([...lead, hand("185", D, K, "120")]);
 // D/K set: J 520, V 320, B 520 -> bidder D not out -> highest (first of tie)
 check("bidder set, highest wins", notBidder.winners[3], J);
 
-const clearHigh = rook.scoreGame([hand("150", J, V, "--"), hand("150", J, B, "--"), hand("185", D, K, "120")]);
+const clearHigh = rook.scoreGame([hand("150", J, V, "-"), hand("150", J, B, "-"), hand("185", D, K, "120")]);
 // J 520, V 320, B 320 -> J only one over 500
 check("non-bidder over 500 wins", clearHigh.winners[2], J);
 
-const notYet = rook.scoreGame([hand("150", J, B, "--"), hand("150", J, B, "--")]);
+const notYet = rook.scoreGame([hand("150", J, B, "-"), hand("150", J, B, "-")]);
 check("no one at 500 yet", notYet.winners, [-1, -1]);
 check("game still going: current totals", notYet.current, [400, 0, 400, 0, 0]);
 
 // ---- fresh game after a win ----
-const twoGames = rook.scoreGame([...lead, hand("150", J, B, "--"), hand("150", B, V, "20")]);
+const twoGames = rook.scoreGame([...lead, hand("150", J, B, "-"), hand("150", B, V, "20")]);
 check("J wins at hand 4", twoGames.winners, [-1, -1, -1, J, -1]);
 check("hand after win starts at 0", twoGames.totals[4], [20, 180, 180, 20, 20]);
 check("hand numbers restart", twoGames.handNumbers, [1, 2, 3, 4, 1]);
@@ -117,7 +120,7 @@ check("no dealer picked", rook.dealerOf(-1, 3), -1);
 check("dealer cycles left to right", [0, 1, 2, 3, 4, 5, 6].map((h) => rook.dealerOf(B, h)), [B, D, K, J, V, B, D]);
 
 // ---- Big Winner ----
-const win = (bidder: number, partner: number) => hand("200", bidder, partner, "--"); // +200 to the team
+const win = (bidder: number, partner: number) => hand("200", bidder, partner, "-"); // +200 to the team
 const noGames = rook.findBigWinner(rook.scoreGame(sheet));
 check("no games won: no Big Winner", noGames.winners, []);
 
@@ -135,7 +138,7 @@ check("tie points", tie.points, [600, 400, 600, 200, 600]);
 check("still tied on points: both", tie.winners, [J, B]);
 
 // same, but B finishes game 2 with 800 (a made 400 bid)
-const tieDay2 = rook.scoreGame([win(J, K), win(J, K), win(J, K), win(B, V), win(B, D), hand("400", B, V, "--")]);
+const tieDay2 = rook.scoreGame([win(J, K), win(J, K), win(J, K), win(B, V), win(B, D), hand("400", B, V, "-")]);
 check("tie points 2", rook.findBigWinner(tieDay2).points, [600, 600, 800, 200, 600]);
 check("tie broken by points", rook.findBigWinner(tieDay2).winners, [B]);
 
