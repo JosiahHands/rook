@@ -146,6 +146,9 @@ function inputCell(hand, field) {
     input.inputMode = field === "bid" ? "numeric" : "text";
     input.setAttribute("aria-label", field === "bid" ? "Bid" : "Opp points");
     input.addEventListener("input", () => {
+        // Phones turn "--" into one long dash: put it back to "--".
+        if (field === "opp" && isNoTricks(input.value))
+            input.value = "--";
         hand[field] = input.value;
         refresh();
     });
@@ -210,19 +213,13 @@ function buildTable() {
     });
     refresh();
 }
-// Show a score like the paper sheet: negatives circled, "—" for no change.
-function showScore(span, total, delta, showDash) {
-    const dash = showDash && delta === 0;
-    span.classList.toggle("neg", total !== null && total < 0 && !dash);
+// Show a score like the paper sheet: negatives circled (no minus sign).
+function showScore(span, total) {
+    span.classList.toggle("neg", total !== null && total < 0);
     span.setAttribute("title", total === null ? "" : String(total));
-    if (total === null)
-        span.textContent = "";
-    else if (dash)
-        span.textContent = "—";
-    else
-        span.textContent = String(Math.abs(total));
+    span.textContent = total === null ? "" : String(Math.abs(total));
 }
-// The last scored hand of each game shows the full totals (no dashes).
+// The last scored hand of each game is bold: it shows the current totals.
 function latestHands(result) {
     const latest = result.results.map(() => false);
     let found = false; // already found a later scored hand in this game
@@ -252,7 +249,7 @@ function refresh() {
         bidInput.classList.toggle("bad", hand.bid.trim() !== "" && !isValidBid(hand.bid));
         row.querySelectorAll("td.player-col").forEach((td, p) => {
             const total = handResult ? result.totals[h][p] : null;
-            showScore(td.querySelector(".num"), total, handResult ? handResult.deltas[p] : 0, !latest[h]);
+            showScore(td.querySelector(".num"), total);
             td.querySelector(".mark").textContent = markText(hand, p);
             td.classList.toggle("team", p === hand.bidder || p === hand.partner);
         });
