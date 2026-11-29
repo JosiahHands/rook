@@ -157,10 +157,8 @@ function buildTable() {
     const table = document.getElementById("sheet");
     const head = table.tHead;
     const body = table.tBodies[0];
-    const foot = table.tFoot;
     head.innerHTML = "";
     body.innerHTML = "";
-    foot.innerHTML = "";
     // Header: Bid | player names | Opp pts | # |
     const headRow = head.insertRow();
     headRow.append(el("th", "bid-col", "Bid"));
@@ -210,15 +208,6 @@ function buildTable() {
         lineCell.colSpan = PLAYER_COUNT + 4;
         line.append(lineCell);
     });
-    // Totals row
-    const footRow = foot.insertRow();
-    footRow.append(el("th", "bid-col", "Total"));
-    for (let p = 0; p < PLAYER_COUNT; p++) {
-        const td = el("td", "player-col");
-        td.append(el("span", "num"));
-        footRow.append(td);
-    }
-    footRow.append(el("td", "opp-col"), el("td", "num-col"), el("td", "del-col"));
     refresh();
 }
 // Show a score like the paper sheet: negatives circled, "—" for no change.
@@ -233,21 +222,37 @@ function showScore(span, total, delta, showDash) {
     else
         span.textContent = String(Math.abs(total));
 }
+// The last scored hand of each game shows the full totals (no dashes).
+function latestHands(result) {
+    const latest = result.results.map(() => false);
+    let found = false; // already found a later scored hand in this game
+    for (let h = result.results.length - 1; h >= 0; h--) {
+        if (result.winners[h] >= 0)
+            found = false; // a win ends that game
+        if (result.results[h] && !found) {
+            latest[h] = true;
+            found = true;
+        }
+    }
+    return latest;
+}
 // Recalculate every score from the current inputs (no rebuild, keeps focus).
 function refresh() {
     const result = scoreGame(game.hands);
+    const latest = latestHands(result);
     const rows = document.querySelectorAll("#sheet tbody tr.hand");
     rows.forEach((row, h) => {
         const hand = game.hands[h];
         const handResult = result.results[h];
         const winner = result.winners[h];
         row.classList.toggle("pending", handResult === null);
+        row.classList.toggle("latest", latest[h]);
         row.querySelector("td.num-col").textContent = String(result.handNumbers[h]);
         const bidInput = row.querySelector("td.bid-col input");
         bidInput.classList.toggle("bad", hand.bid.trim() !== "" && !isValidBid(hand.bid));
         row.querySelectorAll("td.player-col").forEach((td, p) => {
             const total = handResult ? result.totals[h][p] : null;
-            showScore(td.querySelector(".num"), total, handResult ? handResult.deltas[p] : 0, true);
+            showScore(td.querySelector(".num"), total, handResult ? handResult.deltas[p] : 0, !latest[h]);
             td.querySelector(".mark").textContent = markText(hand, p);
             td.classList.toggle("team", p === hand.bidder || p === hand.partner);
         });
@@ -255,10 +260,6 @@ function refresh() {
         const line = row.nextElementSibling;
         line.hidden = winner < 0;
         line.cells[0].textContent = winner < 0 ? "" : `${playerName(winner)} wins with ${result.totals[h][winner]}!`;
-    });
-    // Totals of the game still going
-    document.querySelectorAll("#sheet tfoot td.player-col").forEach((td, p) => {
-        showScore(td.querySelector(".num"), result.current[p], 0, false);
     });
     saveGame();
 }
