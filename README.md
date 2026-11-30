@@ -25,3 +25,9 @@ Every score updates on its own, and you can edit any cell like a spreadsheet. Wh
 npm run build   # compiles script.ts -> script.js
 npm test        # builds and runs the scoring tests
 ```
+
+## Deploying
+
+GitHub Actions ([deploy.yml](.github/workflows/deploy.yml)) runs the tests on every pull request to `main`. Every commit or merge to `main` runs the tests, then deploys to Cloudflare if they pass.
+
+The repo needs two Actions secrets: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. To deploy by hand, run `npm run deploy`.
