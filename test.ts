@@ -171,6 +171,15 @@ check("teams: not out on opp points", teamGame.winners[2], -1);
 check("teams: bidder wins when team goes out", teamGame.winners[3], 2);
 check("teams: fresh game after a win", teamGame.totals[4], [170, 170, 30, 30]);
 
+// Team 1 gets to 600 on opp points, then bids and misses: 600 - 100 = 500, but a missed bid can't go out.
+const missedBid = rook.scoreGame([
+  hand("150", 2, -1, "100"), hand("150", 2, -1, "100"), hand("150", 2, -1, "100"),
+  hand("150", 2, -1, "100"), hand("150", 2, -1, "100"), hand("150", 2, -1, "100"), // team 1: 600, team 2: -900
+  hand("100", 0, -1, "110"),                                                          // team 1 misses: 500
+], "teams");
+check("teams: 500 after a missed bid", missedBid.totals[6], [500, 500, -790, -790]);
+check("teams: missed bid doesn't go out", missedBid.winners[6], -1);
+
 check("teams: dealer goes around the table", [0, 1, 2, 3, 4].map((h) => rook.dealerOf(1, h, "teams")), [1, 3, 0, 2, 1]);
 check("teams: no player 5 dealer", rook.dealerOf(4, 0, "teams"), -1);
 

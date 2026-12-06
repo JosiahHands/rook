@@ -94,10 +94,10 @@ function scoreHand(hand: Hand, mode: Mode = "five"): HandResult | null {
 }
 
 // Bidder wins if they reached 500, otherwise the highest score at 500+.
-// Teams mode: only the bidding team can go out, and the win goes to the bidder.
-function findWinner(totals: number[], bidder: number, mode: Mode = "five"): number {
+// Teams mode: only the bidding team can go out, by making its bid, and the win goes to the bidder.
+function findWinner(totals: number[], bidder: number, mode: Mode = "five", made = true): number {
+  if (mode === "teams") return made && totals[bidder] >= WIN_SCORE ? bidder : -1;
   if (totals[bidder] >= WIN_SCORE) return bidder;
-  if (mode === "teams") return -1;
   let best = -1;
   totals.forEach((total, p) => {
     if (total >= WIN_SCORE && (best < 0 || total > totals[best])) best = p;
@@ -155,7 +155,7 @@ function scoreGame(hands: Hand[], mode: Mode = "five"): GameResult {
     const result = scoreHand(hand, mode);
     if (result) running = running.map((total, p) => total + result.deltas[p]);
     handNumber++;
-    const winner = result ? findWinner(running, hand.bidder, mode) : -1;
+    const winner = result ? findWinner(running, hand.bidder, mode, result.made) : -1;
 
     game.results.push(result);
     game.totals.push(running);
