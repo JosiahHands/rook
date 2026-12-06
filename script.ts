@@ -1,7 +1,8 @@
-// Rook score tracker: 5 players, first to 500 wins.
+// Rook score tracker, first to 500 wins.
+// Two modes: 5 players (pick a partner each hand), or 4 players in 2 fixed teams.
 // One sheet holds many games: after a win, the next hand starts a fresh game.
 
-const PLAYER_COUNT = 5;
+const MAX_PLAYERS = 5;
 const WIN_SCORE = 500;
 const HAND_POINTS = 200; // total points in every hand
 const SHOOT_BID = 400;   // this bid must take every trick
@@ -15,8 +16,13 @@ type Hand = {
   partner: number; // player index, -1 = none, same as bidder = going alone
 };
 
+// "five": 5 players, the bidder picks a partner each hand.
+// "teams": 4 players in 2 columns. Column 1 = players 1 & 2, column 2 = players 3 & 4.
+type Mode = "five" | "teams";
+
 type Game = {
-  names: string[];
+  mode: Mode;
+  names: string[]; // always 5 names; teams mode uses the first 4
   hands: Hand[];
   firstDealer: number; // who dealt hand 1 of the day, -1 = not picked
 };
@@ -33,6 +39,21 @@ type GameResult = {
 
 // ---------- Scoring (no page code) ----------
 
+function playerCount(mode: Mode): number {
+  return mode === "teams" ? 4 : 5;
+}
+
+// Teams mode: players 0 & 1 are a team, and so are 2 & 3.
+function teammate(p: number): number {
+  return p ^ 1;
+}
+
+// Teams mode: the partner is always the bidder's teammate.
+function withPartner(hand: Hand, mode: Mode): Hand {
+  if (mode !== "teams") return hand;
+  return { ...hand, partner: hand.bidder < 0 ? -1 : teammate(hand.bidder) };
+}
+
 // "-" (or any dashes) means the other players took no tricks at all.
 function isNoTricks(text: string): boolean {
   return /^[-–—]+$/.test(text.trim());
@@ -45,11 +66,14 @@ function isValidBid(text: string): boolean {
 }
 
 // Score one hand. Returns null if the hand isn't fully filled in.
-function scoreHand(hand: Hand): HandResult | null {
+function scoreHand(hand: Hand, mode: Mode = "five"): HandResult | null {
+  hand = withPartner(hand, mode);
   const bidText = hand.bid.trim();
   const oppText = hand.opp.trim();
   if (bidText === "" || oppText === "") return null;
+  const players = playerCount(mode);
   if (hand.bidder < 0 || hand.partner < 0) return null;
+  if (hand.bidder >= players || hand.partner >= players) return null;
   if (!isValidBid(bidText)) return null;
   const bid = Number(bidText);
 
@@ -62,7 +86,7 @@ function scoreHand(hand: Hand): HandResult | null {
   const madePoints = bid === SHOOT_BID ? SHOOT_BID : teamPoints; // making 400 scores 400
 
   const deltas: number[] = [];
-  for (let p = 0; p < PLAYER_COUNT; p++) {
+  for (let p = 0; p < players; p++) {
     const onTeam = p === hand.bidder || p === hand.partner;
     deltas.push(onTeam ? (made ? madePoints : -bid) : oppPoints);
   }
@@ -70,7 +94,9 @@ function scoreHand(hand: Hand): HandResult | null {
 }
 
 // Bidder wins if they reached 500, otherwise the highest score at 500+.
-function findWinner(totals: number[], bidder: number): number {
+// Teams mode: only the bidding team can go out, by making its bid, and the win goes to the bidder.
+function findWinner(totals: number[], bidder: number, mode: Mode = "five", made = true): number {
+  if (mode === "teams") return made && totals[bidder] >= WIN_SCORE ? bidder : -1;
   if (totals[bidder] >= WIN_SCORE) return bidder;
   let best = -1;
   totals.forEach((total, p) => {
@@ -79,10 +105,16 @@ function findWinner(totals: number[], bidder: number): number {
   return best;
 }
 
-// The dealer moves one seat to the right (next column) every hand, all day.
-function dealerOf(firstDealer: number, handIndex: number): number {
-  if (firstDealer < 0) return -1;
-  return (firstDealer + handIndex) % PLAYER_COUNT;
+// Teams mode seating: partners sit across, so the deal goes 1, 3, 2, 4.
+const TEAM_SEATS = [0, 2, 1, 3];
+
+// The dealer moves one seat to the right every hand, all day.
+// 5 players: the next column. Teams: around the table, switching teams each hand.
+function dealerOf(firstDealer: number, handIndex: number, mode: Mode = "five"): number {
+  const players = playerCount(mode);
+  if (firstDealer < 0 || firstDealer >= players) return -1;
+  if (mode === "teams") return TEAM_SEATS[(TEAM_SEATS.indexOf(firstDealer) + handIndex) % players];
+  return (firstDealer + handIndex) % players;
 }
 
 type BigWinner = {
@@ -93,8 +125,8 @@ type BigWinner = {
 
 // Most games won. A tie goes to the tied player with the most total points.
 function findBigWinner(result: GameResult): BigWinner {
-  const wins = zeros();
-  const points = zeros();
+  const wins = zeros(result.current.length);
+  const points = zeros(result.current.length);
   result.winners.forEach((winner, h) => {
     if (winner < 0) return;
     wins[winner]++;
@@ -108,21 +140,22 @@ function findBigWinner(result: GameResult): BigWinner {
   return { wins, points, winners: tied.filter((p) => points[p] === mostPoints) };
 }
 
-function zeros(): number[] {
-  return new Array(PLAYER_COUNT).fill(0);
+function zeros(players: number): number[] {
+  return new Array(players).fill(0);
 }
 
 // Score every hand in order. When someone wins, the next hand starts a fresh game.
-function scoreGame(hands: Hand[]): GameResult {
-  const game: GameResult = { results: [], totals: [], handNumbers: [], winners: [], current: zeros() };
-  let running = zeros();
+function scoreGame(hands: Hand[], mode: Mode = "five"): GameResult {
+  const players = playerCount(mode);
+  const game: GameResult = { results: [], totals: [], handNumbers: [], winners: [], current: zeros(players) };
+  let running = zeros(players);
   let handNumber = 0;
 
   hands.forEach((hand) => {
-    const result = scoreHand(hand);
+    const result = scoreHand(hand, mode);
     if (result) running = running.map((total, p) => total + result.deltas[p]);
     handNumber++;
-    const winner = result ? findWinner(running, hand.bidder) : -1;
+    const winner = result ? findWinner(running, hand.bidder, mode, result.made) : -1;
 
     game.results.push(result);
     game.totals.push(running);
@@ -130,7 +163,7 @@ function scoreGame(hands: Hand[]): GameResult {
     game.winners.push(winner);
 
     if (winner >= 0) {
-      running = zeros();
+      running = zeros(players);
       handNumber = 0;
     }
   });
@@ -151,6 +184,7 @@ function loadGame(): Game {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
     if (saved && Array.isArray(saved.names) && Array.isArray(saved.hands)) {
       if (typeof saved.firstDealer !== "number") saved.firstDealer = -1;
+      if (saved.mode !== "teams") saved.mode = "five";
       // Older sheets saved "--": show it as "-".
       saved.hands.forEach((hand: Hand) => {
         if (isNoTricks(hand.opp)) hand.opp = "-";
@@ -158,7 +192,7 @@ function loadGame(): Game {
       return saved;
     }
   } catch {}
-  return { names: ["", "", "", "", ""], hands: [newHand()], firstDealer: -1 };
+  return { mode: "five", names: ["", "", "", "", ""], hands: [newHand()], firstDealer: -1 };
 }
 
 function saveGame(): void {
@@ -195,6 +229,15 @@ function toggleMark(hand: Hand, p: number): void {
   }
 }
 
+// Teams mode: tap a team's cell to cycle ★ first player -> ★ second player -> clear.
+function toggleTeamMark(hand: Hand, team: number): void {
+  const first = team * 2;
+  if (hand.bidder === first) hand.bidder = first + 1;
+  else if (hand.bidder === first + 1) hand.bidder = -1;
+  else hand.bidder = first;
+  hand.partner = hand.bidder < 0 ? -1 : teammate(hand.bidder);
+}
+
 function markText(hand: Hand, p: number): string {
   if (p === hand.bidder && p === hand.partner) return "★ alone";
   if (p === hand.bidder) return "★";
@@ -227,22 +270,18 @@ function buildTable(): void {
   head.innerHTML = "";
   body.innerHTML = "";
 
-  // Header: Bid | player names | Opp pts | # |
+  const teams = game.mode === "teams";
+  const columns = teams ? 2 : 5;
+
+  // Header: Bid | player names (teams: 2 names per column) | Opp pts | # |
   const headRow = head.insertRow();
   headRow.append(el("th", "bid-col", "Bid"));
-  game.names.forEach((name, p) => {
+  for (let c = 0; c < columns; c++) {
     const th = el("th", "player-col");
-    const input = el("input", "name");
-    input.value = name;
-    input.placeholder = `Player ${p + 1}`;
-    input.setAttribute("aria-label", `Player ${p + 1} name`);
-    input.addEventListener("input", () => {
-      game.names[p] = input.value;
-      refresh();
-    });
-    th.append(input);
+    const members = teams ? [c * 2, c * 2 + 1] : [c];
+    members.forEach((p) => th.append(nameInput(p)));
     headRow.append(th);
-  });
+  }
   headRow.append(el("th", "opp-col", "Opp pts"), el("th", "num-col", "#"), el("th", "del-col"));
 
   // One row per hand, each followed by a (hidden) game-over line
@@ -250,13 +289,14 @@ function buildTable(): void {
     const row = body.insertRow();
     row.className = "hand";
     row.append(inputCell(hand, "bid"));
-    for (let p = 0; p < PLAYER_COUNT; p++) {
+    for (let c = 0; c < columns; c++) {
       const td = el("td", "player-col");
       const button = el("button", "cell");
       button.type = "button";
       button.append(el("span", "dealer", "D"), el("span", "num"), el("span", "mark"));
       button.addEventListener("click", () => {
-        toggleMark(hand, p);
+        if (teams) toggleTeamMark(hand, c);
+        else toggleMark(hand, c);
         refresh();
       });
       td.append(button);
@@ -276,11 +316,24 @@ function buildTable(): void {
     line.className = "game-over";
     line.hidden = true;
     const lineCell = el("td");
-    lineCell.colSpan = PLAYER_COUNT + 4;
+    lineCell.colSpan = columns + 4;
     line.append(lineCell);
   });
 
   refresh();
+}
+
+// A player name box in the header.
+function nameInput(p: number): HTMLInputElement {
+  const input = el("input", "name");
+  input.value = game.names[p];
+  input.placeholder = `Player ${p + 1}`;
+  input.setAttribute("aria-label", `Player ${p + 1} name`);
+  input.addEventListener("input", () => {
+    game.names[p] = input.value;
+    refresh();
+  });
+  return input;
 }
 
 // Show a score like the paper sheet: negatives circled (no minus sign).
@@ -306,7 +359,8 @@ function latestHands(result: GameResult): boolean[] {
 
 // Recalculate every score from the current inputs (no rebuild, keeps focus).
 function refresh(): void {
-  const result = scoreGame(game.hands);
+  const teams = game.mode === "teams";
+  const result = scoreGame(game.hands, game.mode);
   const latest = latestHands(result);
 
   const rows = document.querySelectorAll<HTMLTableRowElement>("#sheet tbody tr.hand");
@@ -321,12 +375,23 @@ function refresh(): void {
     const bidInput = row.querySelector("td.bid-col input")!;
     bidInput.classList.toggle("bad", hand.bid.trim() !== "" && !isValidBid(hand.bid));
 
-    row.querySelectorAll("td.player-col").forEach((td, p) => {
-      const total = handResult ? result.totals[h][p] : null;
+    const dealer = dealerOf(game.firstDealer, h, game.mode);
+    row.querySelectorAll("td.player-col").forEach((td, c) => {
+      // Teams: column c shows team c (players 2c and 2c+1 share one score).
+      const members = teams ? [c * 2, c * 2 + 1] : [c];
+      const total = handResult ? result.totals[h][members[0]] : null;
       showScore(td.querySelector(".num")!, total);
-      td.querySelector(".mark")!.textContent = markText(hand, p);
-      (td.querySelector(".dealer") as HTMLElement).hidden = p !== dealerOf(game.firstDealer, h);
-      td.classList.toggle("team", p === hand.bidder || p === hand.partner);
+
+      const bidderHere = members.includes(hand.bidder);
+      td.querySelector(".mark")!.textContent = teams
+        ? (bidderHere ? `★ ${playerName(hand.bidder)}` : "")
+        : markText(hand, c);
+      td.classList.toggle("team", bidderHere || members.includes(hand.partner));
+
+      const dealerBadge = td.querySelector(".dealer") as HTMLElement;
+      dealerBadge.hidden = !members.includes(dealer);
+      dealerBadge.classList.toggle("wide", teams);
+      dealerBadge.textContent = teams && members.includes(dealer) ? `D ${playerName(dealer)}` : "D";
     });
 
     // Game-over line under the winning hand
@@ -341,22 +406,24 @@ function refresh(): void {
 
 // "First dealer" picker at the top, and who is dealing the newest hand.
 function showDealer(): void {
+  const players = playerCount(game.mode);
   const select = document.getElementById("first-dealer") as HTMLSelectElement;
-  if (select.options.length !== PLAYER_COUNT + 1) {
+  if (select.options.length !== players + 1) {
     select.innerHTML = "";
     select.append(new Option("Pick...", "-1"));
-    for (let p = 0; p < PLAYER_COUNT; p++) select.append(new Option("", String(p)));
+    for (let p = 0; p < players; p++) select.append(new Option("", String(p)));
   }
-  for (let p = 0; p < PLAYER_COUNT; p++) select.options[p + 1].text = playerName(p);
+  for (let p = 0; p < players; p++) select.options[p + 1].text = playerName(p);
   select.value = String(game.firstDealer);
+  (document.getElementById("teams-mode") as HTMLInputElement).checked = game.mode === "teams";
 
-  const now = dealerOf(game.firstDealer, game.hands.length - 1);
+  const now = dealerOf(game.firstDealer, game.hands.length - 1, game.mode);
   document.getElementById("now-dealing")!.textContent = now < 0 ? "" : `Now dealing: ${playerName(now)}`;
 }
 
 // End of the day: show who won the most games.
 function showBigWinner(): void {
-  const big = findBigWinner(scoreGame(game.hands));
+  const big = findBigWinner(scoreGame(game.hands, game.mode));
   const title = document.getElementById("big-winner-name")!;
   const note = document.getElementById("big-winner-note")!;
   const list = document.getElementById("big-winner-list")!;
@@ -373,7 +440,7 @@ function showBigWinner(): void {
   }
 
   list.innerHTML = "";
-  const order = [0, 1, 2, 3, 4].sort((a, b) => big.wins[b] - big.wins[a] || big.points[b] - big.points[a]);
+  const order = big.wins.map((_, p) => p).sort((a, b) => big.wins[b] - big.wins[a] || big.points[b] - big.points[a]);
   order.forEach((p) => {
     const games = big.wins[p];
     list.append(el("li", "", `${playerName(p)}: ${games} game${games === 1 ? "" : "s"}, ${big.points[p]} pts`));
@@ -395,6 +462,21 @@ function deleteHand(h: number): void {
   buildTable();
 }
 
+// Switch between 5 players and 4 players in teams. Clears the hands; names stay.
+function setTeamsMode(on: boolean): void {
+  const mode: Mode = on ? "teams" : "five";
+  if (mode === game.mode) return;
+  const hasHands = game.hands.some((h) => h.bid.trim() || h.opp.trim() || h.bidder >= 0 || h.partner >= 0);
+  if (hasHands && !confirm("Switching players clears every hand. Player names stay.")) {
+    showDealer(); // put the checkbox back
+    return;
+  }
+  game.mode = mode;
+  game.hands = [newHand()];
+  game.firstDealer = -1;
+  buildTable();
+}
+
 // The only thing that clears the sheet.
 function resetSheet(): void {
   if (!confirm("Clear every hand and start over? Player names stay.")) return;
@@ -411,6 +493,9 @@ function start(): void {
   document.getElementById("close-big-winner")!.addEventListener("click", () => {
     (document.getElementById("big-winner") as HTMLDialogElement).close();
   });
+  document.getElementById("teams-mode")!.addEventListener("change", (event) => {
+    setTeamsMode((event.target as HTMLInputElement).checked);
+  });
   document.getElementById("first-dealer")!.addEventListener("change", (event) => {
     game.firstDealer = Number((event.target as HTMLSelectElement).value);
     refresh();
@@ -420,5 +505,5 @@ function start(): void {
 
 // Node (tests) gets the scoring functions; the browser starts the page.
 declare var module: any;
-if (typeof module !== "undefined") module.exports = { scoreHand, scoreGame, findWinner, toggleMark, isValidBid, dealerOf, findBigWinner };
+if (typeof module !== "undefined") module.exports = { scoreHand, scoreGame, findWinner, toggleMark, toggleTeamMark, isValidBid, dealerOf, findBigWinner };
 if (typeof document !== "undefined") start();

@@ -1,6 +1,6 @@
 # Rook Score
 
-A score tracker for the card game Rook, styled like a yellow legal pad. Five players, first to 500 wins.
+A score tracker for the card game Rook, styled like a yellow legal pad. Five players, or four in two teams; first to 500 wins.
 
 ## How to use
 
@@ -11,6 +11,10 @@ Open `index.html` in a browser and type the player names. For each hand:
 3. Type the opp points. Use `-` if the other players took no tricks.
 
 Every score updates on its own, and you can edit any cell like a spreadsheet. When someone wins, a line is drawn under that hand and a fresh game starts below it. **Reset** clears the whole sheet.
+
+## 4 players (2 teams)
+
+Check **4 players (2 teams)** at the top. Each column is a team of 2 (players 1 & 2, players 3 & 4) that shares one score. You only mark the bidder: tap the team's cell to cycle ★ first player → ★ second player → clear, and the partner is always the other player in the column. Only the bidding team can go out, and the win goes to the bidder. The deal goes around the table (1 → 3 → 2 → 4). Switching modes clears the hands; names stay.
 
 ## Scoring
 
