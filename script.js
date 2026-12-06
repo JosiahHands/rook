@@ -87,13 +87,16 @@ function dealerOf(firstDealer, handIndex, mode = "five") {
     return (firstDealer + handIndex) % players;
 }
 // Most games won. A tie goes to the tied player with the most total points.
-function findBigWinner(result) {
+// Teams mode: the whole team wins, so both teammates get the game.
+function findBigWinner(result, mode = "five") {
     const wins = zeros(result.current.length);
     const points = zeros(result.current.length);
     result.winners.forEach((winner, h) => {
         if (winner < 0)
             return;
         wins[winner]++;
+        if (mode === "teams")
+            wins[teammate(winner)]++;
         result.totals[h].forEach((total, p) => (points[p] += total));
     });
     const mostWins = Math.max(...wins);
@@ -190,6 +193,10 @@ function toggleMark(hand, p) {
     else {
         hand.partner = p;
     }
+}
+// Teams mode: the first player of p's team (0 or 2).
+function teamFirst(p) {
+    return p - (p % 2);
 }
 // Teams mode: tap a team's cell to cycle ★ first player -> ★ second player -> clear.
 function toggleTeamMark(hand, team) {
@@ -350,7 +357,9 @@ function refresh() {
         // Game-over line under the winning hand
         const line = row.nextElementSibling;
         line.hidden = winner < 0;
-        line.cells[0].textContent = winner < 0 ? "" : `${playerName(winner)} wins with ${result.totals[h][winner]}!`;
+        line.cells[0].textContent = winner < 0 ? "" : teams
+            ? `${playerName(teamFirst(winner))} & ${playerName(teamFirst(winner) + 1)} win with ${result.totals[h][winner]}!`
+            : `${playerName(winner)} wins with ${result.totals[h][winner]}!`;
     });
     showDealer();
     saveGame();
@@ -374,7 +383,7 @@ function showDealer() {
 }
 // End of the day: show who won the most games.
 function showBigWinner() {
-    const big = findBigWinner(scoreGame(game.hands, game.mode));
+    const big = findBigWinner(scoreGame(game.hands, game.mode), game.mode);
     const title = document.getElementById("big-winner-name");
     const note = document.getElementById("big-winner-note");
     const list = document.getElementById("big-winner-list");
@@ -385,9 +394,10 @@ function showBigWinner() {
     else {
         title.textContent = big.winners.map(playerName).join(" & ");
         const games = big.wins[big.winners[0]];
-        const tiedOnGames = big.wins.filter((w) => w === games).length > 1;
+        // Someone else won as many games but lost on points.
+        const pointsDecided = big.wins.some((w, p) => w === games && !big.winners.includes(p));
         note.textContent = `${games} game${games === 1 ? "" : "s"} won` +
-            (tiedOnGames ? ` (tied on games, so total points decided it)` : "");
+            (pointsDecided ? ` (tied on games, so total points decided it)` : "");
     }
     list.innerHTML = "";
     const order = big.wins.map((_, p) => p).sort((a, b) => big.wins[b] - big.wins[a] || big.points[b] - big.points[a]);
@@ -409,19 +419,21 @@ function deleteHand(h) {
     game.hands.splice(h, 1);
     buildTable();
 }
-// Switch between 5 players and 4 players in teams. Clears the hands; names stay.
+// Switch between 5 players and 4 players in teams. Clears the hands; names and dealer stay.
 function setTeamsMode(on) {
     const mode = on ? "teams" : "five";
     if (mode === game.mode)
         return;
     const hasHands = game.hands.some((h) => h.bid.trim() || h.opp.trim() || h.bidder >= 0 || h.partner >= 0);
-    if (hasHands && !confirm("Switching players clears every hand. Player names stay.")) {
+    if (hasHands && !confirm("Switching players clears every hand. Player names and the dealer stay.")) {
         showDealer(); // put the checkbox back
         return;
     }
     game.mode = mode;
     game.hands = [newHand()];
-    game.firstDealer = -1;
+    // Keep the dealer, unless it was player 5 (teams mode has 4 players).
+    if (game.firstDealer >= playerCount(mode))
+        game.firstDealer = -1;
     buildTable();
 }
 // The only thing that clears the sheet.

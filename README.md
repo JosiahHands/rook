@@ -14,7 +14,7 @@ Every score updates on its own, and you can edit any cell like a spreadsheet. Wh
 
 ## 4 players (2 teams)
 
-Check **4 players (2 teams)** at the top. Each column is a team of 2 (players 1 & 2, players 3 & 4) that shares one score. You only mark the bidder: tap the team's cell to cycle ★ first player → ★ second player → clear, and the partner is always the other player in the column. Only the bidding team can go out, and the win goes to the bidder. The deal goes around the table (1 → 3 → 2 → 4). Switching modes clears the hands; names stay.
+Check **4 players (2 teams)** at the top. Each column is a team of 2 (players 1 & 2, players 3 & 4) that shares one score. You only mark the bidder: tap the team's cell to cycle ★ first player → ★ second player → clear, and the partner is always the other player in the column. Only the bidding team can go out, by making its bid, and the whole team wins (Big Winner counts the game for both players). The deal goes around the table (1 → 3 → 2 → 4). Switching modes clears the hands; names and the first dealer stay (unless it was player 5).
 
 ## Scoring
 

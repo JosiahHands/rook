@@ -180,11 +180,26 @@ const missedBid = rook.scoreGame([
 check("teams: 500 after a missed bid", missedBid.totals[6], [500, 500, -790, -790]);
 check("teams: missed bid doesn't go out", missedBid.winners[6], -1);
 
+// Each team wins a game; team 2 has more points, so both of its players are the Big Winner.
+const teamDay = rook.scoreGame([
+  hand("200", 0, -1, "-"), hand("200", 1, -1, "-"), hand("100", 0, -1, "-"), // team 1 out with 600
+  hand("400", 3, -1, "-"), hand("400", 2, -1, "-"),                           // team 2 out with 800
+  hand("150", 1, -1, "-"),                                                    // game 3 in progress
+], "teams");
+const teamDayBig = rook.findBigWinner(teamDay, "teams");
+check("teams: each team won a game", teamDayBig.wins, [1, 1, 1, 1]);
+check("teams: points per player", teamDayBig.points, [600, 600, 800, 800]);
+check("teams: tie on games goes to the team with more points", teamDayBig.winners, [2, 3]);
+
+// the deal keeps going around the table after a team wins
+check("teams: dealer keeps going after a win", [3, 4, 5].map((h) => rook.dealerOf(0, h, "teams")), [3, 0, 2]);
+
 check("teams: dealer goes around the table", [0, 1, 2, 3, 4].map((h) => rook.dealerOf(1, h, "teams")), [1, 3, 0, 2, 1]);
 check("teams: no player 5 dealer", rook.dealerOf(4, 0, "teams"), -1);
 
-const teamBig = rook.findBigWinner(teamGame);
-check("teams: Big Winner counts the bidder", teamBig.wins, [0, 0, 1, 0]);
+const teamBig = rook.findBigWinner(teamGame, "teams");
+check("teams: Big Winner counts both teammates", teamBig.wins, [0, 0, 1, 1]);
+check("teams: the winning team is the Big Winner", teamBig.winners, [2, 3]);
 check("teams: Big Winner points per player", teamBig.points, [160, 160, 640, 640]);
 
 console.log(failures === 0 ? "\nAll tests passed." : `\n${failures} test(s) failed.`);
