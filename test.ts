@@ -7,6 +7,7 @@ const rook: {
   scoreHand: typeof scoreHand;
   scoreGame: typeof scoreGame;
   toggleMark: typeof toggleMark;
+  toggleTeamMark: typeof toggleTeamMark;
   isValidBid: typeof isValidBid;
   dealerOf: typeof dealerOf;
   findBigWinner: typeof findBigWinner;
@@ -141,6 +142,41 @@ check("still tied on points: both", tie.winners, [J, B]);
 const tieDay2 = rook.scoreGame([win(J, K), win(J, K), win(J, K), win(B, V), win(B, D), hand("400", B, V, "-")]);
 check("tie points 2", rook.findBigWinner(tieDay2).points, [600, 600, 800, 200, 600]);
 check("tie broken by points", rook.findBigWinner(tieDay2).winners, [B]);
+
+// ---- 4 players, 2 teams (players 0 & 1 vs 2 & 3) ----
+// partner is ignored in teams mode: it's always the bidder's teammate
+check("teams: bidder's teammate scores too", rook.scoreHand(hand("150", 1, -1, "40"), "teams")?.deltas, [160, 160, 40, 40]);
+check("teams: wrong partner is ignored", rook.scoreHand(hand("150", 2, 0, "40"), "teams")?.deltas, [40, 40, 160, 160]);
+check("teams: missed bid", rook.scoreHand(hand("180", 3, 3, "40"), "teams")?.deltas, [40, 40, -180, -180]);
+check("teams: 400 with -", rook.scoreHand(hand("400", 0, -1, "-"), "teams")?.deltas, [400, 400, 0, 0]);
+check("teams: player 5 can't bid", rook.scoreHand(hand("150", 4, -1, "40"), "teams"), null);
+
+const teamTaps = hand("", -1, -1, "");
+const teamTap = (t: number) => { rook.toggleTeamMark(teamTaps, t); return [teamTaps.bidder, teamTaps.partner]; };
+check("team tap 1: first player bids", teamTap(1), [2, 3]);
+check("team tap 2: other player bids", teamTap(1), [3, 2]);
+check("team tap 3: clears", teamTap(1), [-1, -1]);
+check("tap other team: it bids", (teamTap(1), teamTap(0)), [0, 1]);
+
+// Team 2 (players 2 & 3) climbs past 500 on opp points while team 1 bids:
+// they don't go out until they win on their own bid.
+const teamGame = rook.scoreGame([
+  hand("150", 2, -1, "-"), hand("150", 3, -1, "-"),      // team 2: 400
+  hand("100", 0, -1, "100"),                              // team 1 makes 100, team 2 gets 100 -> 500
+  hand("100", 2, -1, "60"),                               // team 2 bids and makes it: 640, winner = bidder 2
+  hand("150", 1, -1, "30"),                               // fresh game
+], "teams");
+check("teams: totals shared by teammates", teamGame.totals[1], [0, 0, 400, 400]);
+check("teams: not out on opp points", teamGame.winners[2], -1);
+check("teams: bidder wins when team goes out", teamGame.winners[3], 2);
+check("teams: fresh game after a win", teamGame.totals[4], [170, 170, 30, 30]);
+
+check("teams: dealer goes around the table", [0, 1, 2, 3, 4].map((h) => rook.dealerOf(1, h, "teams")), [1, 3, 0, 2, 1]);
+check("teams: no player 5 dealer", rook.dealerOf(4, 0, "teams"), -1);
+
+const teamBig = rook.findBigWinner(teamGame);
+check("teams: Big Winner counts the bidder", teamBig.wins, [0, 0, 1, 0]);
+check("teams: Big Winner points per player", teamBig.points, [160, 160, 640, 640]);
 
 console.log(failures === 0 ? "\nAll tests passed." : `\n${failures} test(s) failed.`);
 process.exitCode = failures === 0 ? 0 : 1;
